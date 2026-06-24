@@ -1107,12 +1107,6 @@ img { max-width: 100%; }
 }
 .form-group-inline input:focus { border-color: var(--gold); }
 
-.laporan-stats-inline {
-  display: flex;
-  gap: 1.5rem;
-  margin-left: auto;
-}
-
 .mini-stat {
   display: flex;
   flex-direction: column;
@@ -1342,8 +1336,169 @@ img { max-width: 100%; }
 }
 
 /* =============================================
-   RESPONSIVE
+   DISKON — Kasir
    ============================================= */
+.diskon-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  background: #fffbf2;
+  border: 1.5px dashed var(--gold-light);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.75rem;
+  margin: 0.1rem 0;
+}
+
+.diskon-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Toggle switch */
+.toggle-switch {
+  position: relative;
+  display: inline-block;
+  width: 38px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.toggle-switch input { opacity: 0; width: 0; height: 0; }
+
+.toggle-slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background: #ccc;
+  border-radius: 20px;
+  transition: background 0.2s;
+}
+
+.toggle-slider::before {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  left: 3px;
+  bottom: 3px;
+  background: var(--white);
+  border-radius: 50%;
+  transition: transform 0.2s;
+}
+
+.toggle-switch input:checked + .toggle-slider { background: var(--gold); }
+.toggle-switch input:checked + .toggle-slider::before { transform: translateX(18px); }
+
+/* Diskon fields */
+.diskon-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.diskon-type-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35rem;
+}
+
+.diskon-type-btn {
+  padding: 0.38rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--white);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-align: center;
+  transition: all 0.18s;
+}
+
+.diskon-type-btn:hover { border-color: var(--gold); color: var(--brown-warm); }
+
+.diskon-type-btn.active {
+  background: var(--gold);
+  color: var(--white);
+  border-color: transparent;
+}
+
+.diskon-input-wrap {
+  display: flex;
+  align-items: center;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  overflow: hidden;
+  transition: border-color 0.2s;
+}
+
+.diskon-input-wrap:focus-within { border-color: var(--gold); }
+
+.diskon-prefix, .diskon-suffix {
+  padding: 0.5rem 0.55rem;
+  background: var(--cream);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+  border-right: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.diskon-suffix {
+  border-right: none;
+  border-left: 1px solid var(--border);
+}
+
+.diskon-input-wrap input {
+  flex: 1;
+  border: none;
+  padding: 0.5rem 0.55rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  outline: none;
+  background: transparent;
+  min-width: 0;
+}
+
+.diskon-fields select {
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  color: var(--text-primary);
+  background: var(--white);
+  outline: none;
+  transition: border-color 0.2s;
+}
+.diskon-fields select:focus { border-color: var(--gold); }
+
+.diskon-amount-row {
+  background: rgba(192,57,43,0.06);
+  border-radius: 5px;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.83rem;
+}
+
+.diskon-amount-val {
+  font-weight: 700;
+  color: var(--danger);
+}
+
+/* Laporan — warna label khusus */
+.diskon-color   { color: var(--danger) !important; }
+.omzet-bersih-color { color: var(--success) !important; }
+
+/* Laporan stats: tampung 4 item */
+.laporan-stats-inline {
+  display: flex;
+  gap: 1.25rem;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
 @media (max-width: 1100px) {
   .dashboard-bottom { grid-template-columns: 1fr; }
   .kasir-layout { grid-template-columns: 1fr; height: auto; }

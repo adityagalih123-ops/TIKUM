@@ -216,8 +216,46 @@
                 <span>Subtotal</span>
                 <span id="subtotal-text">Rp 0</span>
               </div>
+
+              <!-- ===== DISKON SECTION ===== -->
+              <div class="diskon-section" id="diskon-section">
+                <div class="diskon-toggle-row">
+                  <label class="section-label" style="margin:0;">🏷️ Diskon</label>
+                  <label class="toggle-switch">
+                    <input type="checkbox" id="diskon-aktif" onchange="toggleDiskon(this.checked)" />
+                    <span class="toggle-slider"></span>
+                  </label>
+                </div>
+
+                <div id="diskon-fields" class="diskon-fields hidden">
+                  <div class="diskon-type-row">
+                    <button class="diskon-type-btn active" data-type="nominal" onclick="setDiskonType('nominal', this)">Rp Nominal</button>
+                    <button class="diskon-type-btn" data-type="persen" onclick="setDiskonType('persen', this)">% Persen</button>
+                  </div>
+                  <div class="diskon-input-wrap">
+                    <span class="diskon-prefix" id="diskon-prefix">Rp</span>
+                    <input type="number" id="diskon-nilai" placeholder="0" min="0" oninput="hitungTotal()" />
+                    <span class="diskon-suffix hidden" id="diskon-suffix">%</span>
+                  </div>
+                  <select id="diskon-alasan" onchange="hitungTotal()">
+                    <option value="">— Pilih Alasan Diskon —</option>
+                    <option value="Promo">Promo</option>
+                    <option value="Customer Loyal">Customer Loyal</option>
+                    <option value="Komplain">Komplain</option>
+                    <option value="Harga Khusus">Harga Khusus</option>
+                    <option value="Lainnya">Lainnya</option>
+                  </select>
+                </div>
+
+                <div class="total-row diskon-amount-row hidden" id="diskon-amount-row">
+                  <span id="diskon-label-text">Diskon</span>
+                  <span id="diskon-amount-text" class="diskon-amount-val">− Rp 0</span>
+                </div>
+              </div>
+              <!-- ===== END DISKON ===== -->
+
               <div class="total-row total-main">
-                <span>Total</span>
+                <span>Grand Total</span>
                 <span id="total-text">Rp 0</span>
               </div>
 
@@ -303,8 +341,16 @@
                 <span class="mini-stat-val" id="laporan-jml-trx">0</span>
               </div>
               <div class="mini-stat">
-                <span class="mini-stat-label">Total Omzet</span>
-                <span class="mini-stat-val" id="laporan-omzet">Rp 0</span>
+                <span class="mini-stat-label">Omzet Kotor</span>
+                <span class="mini-stat-val" id="laporan-omzet-kotor">Rp 0</span>
+              </div>
+              <div class="mini-stat">
+                <span class="mini-stat-label">Total Diskon</span>
+                <span class="mini-stat-val diskon-color" id="laporan-total-diskon">Rp 0</span>
+              </div>
+              <div class="mini-stat">
+                <span class="mini-stat-label">Omzet Bersih</span>
+                <span class="mini-stat-val omzet-bersih-color" id="laporan-omzet">Rp 0</span>
               </div>
             </div>
           </div>
@@ -319,12 +365,14 @@
                   <th>Waktu</th>
                   <th>Items</th>
                   <th>Pembayaran</th>
-                  <th>Total</th>
+                  <th>Subtotal</th>
+                  <th>Diskon</th>
+                  <th>Grand Total</th>
                   <th>Detail</th>
                 </tr>
               </thead>
               <tbody id="tabel-laporan">
-                <tr><td colspan="6" class="empty-state">Pilih tanggal untuk melihat laporan</td></tr>
+                <tr><td colspan="8" class="empty-state">Pilih tanggal untuk melihat laporan</td></tr>
               </tbody>
             </table>
           </div>

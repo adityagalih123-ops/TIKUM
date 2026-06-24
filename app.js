@@ -17,6 +17,10 @@ let editProdukId  = null;      // product being edited (null = new)
 let hapusProdukId = null;      // product id pending deletion
 let lastStruk     = null;      // last receipt data for printing
 
+// Diskon state
+let diskonAktif   = false;     // apakah diskon diaktifkan
+let diskonType    = 'nominal'; // 'nominal' | 'persen'
+
 // =============================================
 // INIT
 // =============================================
@@ -492,12 +496,59 @@ function createEmptyKeranjangEl() {
 }
 
 function hitungTotal() {
-  const total = keranjang.reduce((s, k) => s + k.harga * k.qty, 0);
+  const subtotal = keranjang.reduce((s, k) => s + k.harga * k.qty, 0);
+
+  // Hitung diskon
+  const { discountAmount } = getDiskonData(subtotal);
+  const grandTotal = Math.max(subtotal - discountAmount, 0);
+
+  // Update UI subtotal
   const subEl = document.getElementById('subtotal-text');
+  if (subEl) subEl.textContent = formatRp(subtotal);
+
+  // Update baris diskon
+  const amountRow = document.getElementById('diskon-amount-row');
+  const amountText = document.getElementById('diskon-amount-text');
+  const labelText  = document.getElementById('diskon-label-text');
+
+  if (diskonAktif && discountAmount > 0) {
+    if (amountRow)  amountRow.classList.remove('hidden');
+    if (amountText) amountText.textContent = '− ' + formatRp(discountAmount);
+    if (labelText) {
+      const alasan = document.getElementById('diskon-alasan')?.value;
+      labelText.textContent = 'Diskon' + (alasan ? ` (${alasan})` : '');
+    }
+  } else {
+    if (amountRow) amountRow.classList.add('hidden');
+  }
+
+  // Update grand total
   const totEl = document.getElementById('total-text');
-  if (subEl) subEl.textContent = formatRp(total);
-  if (totEl) totEl.textContent = formatRp(total);
+  if (totEl) totEl.textContent = formatRp(grandTotal);
+
   hitungKembalian();
+}
+
+function getDiskonData(subtotal) {
+  if (!diskonAktif) return { discountType: 'nominal', discountValue: 0, discountAmount: 0, discountReason: '' };
+
+  const nilaiRaw   = parseFloat(document.getElementById('diskon-nilai')?.value || 0) || 0;
+  const alasan     = document.getElementById('diskon-alasan')?.value || '';
+  let   discountAmount = 0;
+
+  if (diskonType === 'persen') {
+    const persen = Math.min(Math.max(nilaiRaw, 0), 100);
+    discountAmount = Math.round(subtotal * persen / 100);
+  } else {
+    discountAmount = Math.min(Math.max(Math.round(nilaiRaw), 0), subtotal);
+  }
+
+  return {
+    discountType: diskonType,
+    discountValue: nilaiRaw,
+    discountAmount,
+    discountReason: alasan,
+  };
 }
 
 function selectPayment(m, btn) {
@@ -515,15 +566,58 @@ function selectPayment(m, btn) {
 
 function hitungKembalian() {
   if (metode !== 'tunai') return;
-  const total     = keranjang.reduce((s, k) => s + k.harga * k.qty, 0);
-  const diterima  = parseInt(document.getElementById('uang-diterima')?.value || 0);
-  const kembalian = diterima - total;
-  const el        = document.getElementById('kembalian-text');
+  const subtotal       = keranjang.reduce((s, k) => s + k.harga * k.qty, 0);
+  const { discountAmount } = getDiskonData(subtotal);
+  const grandTotal     = Math.max(subtotal - discountAmount, 0);
+  const diterima       = parseInt(document.getElementById('uang-diterima')?.value || 0);
+  const kembalian      = diterima - grandTotal;
+  const el             = document.getElementById('kembalian-text');
   if (el) {
     el.textContent = formatRp(Math.max(kembalian, 0));
     el.style.color = kembalian < 0 ? 'var(--danger)' : 'var(--success)';
   }
 }
+
+function toggleDiskon(checked) {
+  diskonAktif = checked;
+  const fields = document.getElementById('diskon-fields');
+  if (fields) {
+    if (checked) {
+      fields.classList.remove('hidden');
+    } else {
+      fields.classList.add('hidden');
+      // reset nilai diskon agar tidak ada sisa hitung
+      const nilaiEl = document.getElementById('diskon-nilai');
+      if (nilaiEl) nilaiEl.value = '';
+    }
+  }
+  hitungTotal();
+}
+
+function setDiskonType(type, btn) {
+  diskonType = type;
+  document.querySelectorAll('.diskon-type-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+
+  const prefix = document.getElementById('diskon-prefix');
+  const suffix = document.getElementById('diskon-suffix');
+  const nilaiEl = document.getElementById('diskon-nilai');
+
+  if (type === 'persen') {
+    if (prefix) prefix.classList.add('hidden');
+    if (suffix) suffix.classList.remove('hidden');
+    if (nilaiEl) nilaiEl.placeholder = '0';
+  } else {
+    if (prefix) prefix.classList.remove('hidden');
+    if (suffix) suffix.classList.add('hidden');
+    if (nilaiEl) nilaiEl.placeholder = '0';
+  }
+
+  // Reset nilai agar tidak salah hitung
+  if (nilaiEl) nilaiEl.value = '';
+  hitungTotal();
+}
+
 
 async function prosesTransaksi() {
   if (!keranjang.length) {
@@ -531,19 +625,27 @@ async function prosesTransaksi() {
     return;
   }
 
-  const total = keranjang.reduce((s, k) => s + k.harga * k.qty, 0);
+  const subtotal   = keranjang.reduce((s, k) => s + k.harga * k.qty, 0);
+  const diskon     = getDiskonData(subtotal);
+  const grandTotal = Math.max(subtotal - diskon.discountAmount, 0);
+
+  // Validasi alasan diskon jika diskon aktif dan ada nilai diskon
+  if (diskonAktif && diskon.discountAmount > 0 && !diskon.discountReason) {
+    showToast('Pilih alasan diskon terlebih dahulu!', 'warning');
+    return;
+  }
 
   // Validate payment
   if (metode === 'tunai') {
     const diterima = parseInt(document.getElementById('uang-diterima')?.value || 0);
-    if (diterima < total) {
-      showToast('Uang diterima kurang dari total!', 'error');
+    if (diterima < grandTotal) {
+      showToast('Uang diterima kurang dari grand total!', 'error');
       return;
     }
   }
 
-  const btnText = document.getElementById('btn-bayar-text');
-  const btnSpin = document.getElementById('btn-bayar-spinner');
+  const btnText  = document.getElementById('btn-bayar-text');
+  const btnSpin  = document.getElementById('btn-bayar-spinner');
   const btnBayar = document.getElementById('btn-bayar');
 
   btnText.classList.add('hidden');
@@ -551,29 +653,34 @@ async function prosesTransaksi() {
   btnBayar.disabled = true;
 
   try {
-    const noTransaksi = await generateNoTransaksi();
-    const now         = firebase.firestore.Timestamp.now();
-    const today       = getTodayStr();
-    const uangDiterima = metode === 'tunai' ? parseInt(document.getElementById('uang-diterima')?.value || 0) : total;
+    const noTransaksi  = await generateNoTransaksi();
+    const now          = firebase.firestore.Timestamp.now();
+    const today        = getTodayStr();
+    const uangDiterima = metode === 'tunai'
+      ? parseInt(document.getElementById('uang-diterima')?.value || 0)
+      : grandTotal;
 
-    // Batch write
-    const batch = db.batch();
-
-    // Transaction document
+    const batch  = db.batch();
     const trxRef = db.collection('transactions').doc();
+
     batch.set(trxRef, {
       noTransaksi,
-      total,
+      subtotal,
+      discountType:   diskon.discountType,
+      discountValue:  diskon.discountValue,
+      discountAmount: diskon.discountAmount,
+      discountReason: diskon.discountReason,
+      grandTotal,
+      total: grandTotal,          // backward compat
       metode,
       uangDiterima,
-      kembalian: metode === 'tunai' ? uangDiterima - total : 0,
+      kembalian: metode === 'tunai' ? uangDiterima - grandTotal : 0,
       jumlahItem: keranjang.reduce((s, k) => s + k.qty, 0),
       kasir: currentUser?.email || 'unknown',
       tanggal: today,
       createdAt: now,
     });
 
-    // Transaction detail documents
     keranjang.forEach(item => {
       const detailRef = db.collection('transaction_details').doc();
       batch.set(detailRef, {
@@ -592,14 +699,16 @@ async function prosesTransaksi() {
 
     await batch.commit();
 
-    // Store receipt data
     lastStruk = {
       noTransaksi,
       items: [...keranjang],
-      total,
+      subtotal,
+      discountAmount: diskon.discountAmount,
+      discountReason: diskon.discountReason,
+      grandTotal,
       metode,
       uangDiterima,
-      kembalian: metode === 'tunai' ? uangDiterima - total : 0,
+      kembalian: metode === 'tunai' ? uangDiterima - grandTotal : 0,
       waktu: new Date(),
     };
 
@@ -625,6 +734,11 @@ function showStruk(data) {
     </div>
   `).join('');
 
+  const diskonRow = data.discountAmount > 0 ? `
+    <div class="struk-row"><span>Subtotal</span><span>${formatRp(data.subtotal)}</span></div>
+    <div class="struk-row" style="color:#c0392b"><span>Diskon${data.discountReason ? ' (' + data.discountReason + ')' : ''}</span><span>− ${formatRp(data.discountAmount)}</span></div>
+  ` : '';
+
   const kembalianRow = data.metode === 'tunai' ? `
     <div class="struk-row"><span>Uang Diterima</span><span>${formatRp(data.uangDiterima)}</span></div>
     <div class="struk-row bold"><span>Kembalian</span><span>${formatRp(data.kembalian)}</span></div>
@@ -642,7 +756,8 @@ function showStruk(data) {
     <hr class="struk-divider"/>
     ${items}
     <hr class="struk-divider"/>
-    <div class="struk-row big"><span>TOTAL</span><span>${formatRp(data.total)}</span></div>
+    ${diskonRow}
+    <div class="struk-row big"><span>GRAND TOTAL</span><span>${formatRp(data.grandTotal)}</span></div>
     <div class="struk-row"><span>Pembayaran</span><span>${metodeLabel[data.metode] || data.metode}</span></div>
     ${kembalianRow}
     <hr class="struk-divider"/>
@@ -673,10 +788,28 @@ function printStruk() {
 }
 
 function resetKasir() {
-  keranjang = [];
-  metode = 'tunai';
-  const uangEl = document.getElementById('uang-diterima');
+  keranjang    = [];
+  metode       = 'tunai';
+  diskonAktif  = false;
+  diskonType   = 'nominal';
+
+  const uangEl    = document.getElementById('uang-diterima');
   if (uangEl) uangEl.value = '';
+
+  // Reset diskon UI
+  const diskonCheck = document.getElementById('diskon-aktif');
+  if (diskonCheck) diskonCheck.checked = false;
+  const diskonFields = document.getElementById('diskon-fields');
+  if (diskonFields) diskonFields.classList.add('hidden');
+  const nilaiEl = document.getElementById('diskon-nilai');
+  if (nilaiEl) nilaiEl.value = '';
+  const alasanEl = document.getElementById('diskon-alasan');
+  if (alasanEl) alasanEl.value = '';
+  // Reset ke nominal mode
+  setDiskonType('nominal', document.querySelector('.diskon-type-btn[data-type="nominal"]'));
+  const amountRow = document.getElementById('diskon-amount-row');
+  if (amountRow) amountRow.classList.add('hidden');
+
   selectPayment('tunai', document.querySelector('.pay-btn[data-method="tunai"]'));
   renderKeranjang();
 }
@@ -829,7 +962,7 @@ async function loadLaporan() {
   const startDay = firebase.firestore.Timestamp.fromDate(getStartOfDay(dateStr));
   const endDay   = firebase.firestore.Timestamp.fromDate(getEndOfDay(dateStr));
   const tbody    = document.getElementById('tabel-laporan');
-  tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Memuat data...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Memuat data...</td></tr>';
 
   try {
     const snap = await db.collection('transactions')
@@ -840,32 +973,47 @@ async function loadLaporan() {
 
     const transactions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
 
-    // Summary
-    const omzet = transactions.reduce((s, t) => s + (t.total || 0), 0);
-    document.getElementById('laporan-jml-trx').textContent = transactions.length;
-    document.getElementById('laporan-omzet').textContent   = formatRp(omzet);
+    // Summary — omzet kotor = subtotal sebelum diskon (fallback ke grandTotal jika tidak ada)
+    const omzetKotor    = transactions.reduce((s, t) => s + (t.subtotal || t.total || 0), 0);
+    const totalDiskon   = transactions.reduce((s, t) => s + (t.discountAmount || 0), 0);
+    const omzetBersih   = transactions.reduce((s, t) => s + (t.grandTotal || t.total || 0), 0);
+
+    document.getElementById('laporan-jml-trx').textContent      = transactions.length;
+    document.getElementById('laporan-omzet-kotor').textContent  = formatRp(omzetKotor);
+    document.getElementById('laporan-total-diskon').textContent  = formatRp(totalDiskon);
+    document.getElementById('laporan-omzet').textContent        = formatRp(omzetBersih);
 
     if (!transactions.length) {
-      tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Tidak ada transaksi pada tanggal ini</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Tidak ada transaksi pada tanggal ini</td></tr>';
       return;
     }
 
-    tbody.innerHTML = transactions.map(t => `
-      <tr>
-        <td><code style="font-size:0.78rem">${t.noTransaksi || '–'}</code></td>
-        <td>${formatTime(t.createdAt)}</td>
-        <td>${t.jumlahItem || 0} item</td>
-        <td><span class="badge badge-${metodeBadge(t.metode)}">${capitalize(t.metode || '–')}</span></td>
-        <td style="font-weight:700;color:var(--gold)">${formatRp(t.total)}</td>
-        <td>
-          <button class="btn-detail" onclick="lihatDetailTrx('${t.id}', '${t.noTransaksi}')">Detail</button>
-        </td>
-      </tr>
-    `).join('');
+    tbody.innerHTML = transactions.map(t => {
+      const sub        = t.subtotal || t.total || 0;
+      const diskonAmt  = t.discountAmount || 0;
+      const grand      = t.grandTotal || t.total || 0;
+      const diskonBadge = diskonAmt > 0
+        ? `<span style="color:var(--danger);font-weight:600;">− ${formatRp(diskonAmt)}</span>`
+        : `<span style="color:var(--text-muted);font-size:0.78rem;">–</span>`;
+      return `
+        <tr>
+          <td><code style="font-size:0.78rem">${t.noTransaksi || '–'}</code></td>
+          <td>${formatTime(t.createdAt)}</td>
+          <td>${t.jumlahItem || 0} item</td>
+          <td><span class="badge badge-${metodeBadge(t.metode)}">${capitalize(t.metode || '–')}</span></td>
+          <td style="color:var(--text-secondary)">${formatRp(sub)}</td>
+          <td>${diskonBadge}</td>
+          <td style="font-weight:700;color:var(--gold)">${formatRp(grand)}</td>
+          <td>
+            <button class="btn-detail" onclick="lihatDetailTrx('${t.id}', '${t.noTransaksi}')">Detail</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
 
   } catch (e) {
     console.error('Laporan error:', e);
-    tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Gagal memuat data</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Gagal memuat data</td></tr>';
     showToast('Gagal memuat laporan: ' + e.message, 'error');
   }
 }
@@ -880,14 +1028,32 @@ async function lihatDetailTrx(trxId, noTransaksi) {
       .where('transactionId', '==', trxId)
       .get();
 
-    const items  = snap.docs.map(d => d.data());
-    const total  = items.reduce((s, i) => s + i.subtotal, 0);
-    const trxDoc = await db.collection('transactions').doc(trxId).get();
+    const items   = snap.docs.map(d => d.data());
+    const trxDoc  = await db.collection('transactions').doc(trxId).get();
     const trxData = trxDoc.data() || {};
 
+    const subtotal      = trxData.subtotal || items.reduce((s, i) => s + i.subtotal, 0);
+    const discountAmount = trxData.discountAmount || 0;
+    const grandTotal    = trxData.grandTotal || trxData.total || 0;
+
+    const diskonBlock = discountAmount > 0 ? `
+      <div class="detail-trx-item" style="color:var(--text-secondary)">
+        <span>Subtotal</span>
+        <span>${formatRp(subtotal)}</span>
+      </div>
+      <div class="detail-trx-item" style="color:var(--danger)">
+        <span>Diskon${trxData.discountReason ? ' (' + trxData.discountReason + ')' : ''}
+          <small style="display:block;opacity:0.7">
+            ${trxData.discountType === 'persen' ? trxData.discountValue + '%' : 'Nominal'}
+          </small>
+        </span>
+        <span>− ${formatRp(discountAmount)}</span>
+      </div>
+    ` : '';
+
     contentEl.innerHTML = `
-      <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.75rem;">No. Transaksi: <strong>${noTransaksi}</strong></p>
-      <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.75rem;">Waktu: ${formatDateTime(trxData.createdAt)}</p>
+      <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.4rem;">No. Transaksi: <strong>${noTransaksi}</strong></p>
+      <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.4rem;">Waktu: ${formatDateTime(trxData.createdAt)}</p>
       <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:1rem;">Kasir: ${trxData.kasir || '–'}</p>
       ${items.map(i => `
         <div class="detail-trx-item">
@@ -895,9 +1061,10 @@ async function lihatDetailTrx(trxId, noTransaksi) {
           <span style="font-weight:600">${formatRp(i.subtotal)}</span>
         </div>
       `).join('')}
+      ${diskonBlock}
       <div class="detail-trx-total">
-        <span>Total</span>
-        <span style="color:var(--gold)">${formatRp(total)}</span>
+        <span>Grand Total</span>
+        <span style="color:var(--gold)">${formatRp(grandTotal)}</span>
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:0.5rem;font-size:0.83rem;color:var(--text-muted);">
         <span>Metode: ${capitalize(trxData.metode || '–')}</span>
